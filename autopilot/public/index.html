@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>海外接单 95% 自动控制台（DeepSeek + 本地 Chrome）</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111c33; --card:#172540; --border:#243554; --text:#e2e8f0; --muted:#94a3b8; --blue:#38bdf8; --green:#10b981; --amber:#f59e0b; --red:#ef4444; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--panel); border-bottom:1px solid var(--border); padding:16px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; position:sticky; top:0; z-index:10; }
+  h1 { margin:0; font-size:20px; color:#fff; }
+  .sub { font-size:13px; color:var(--muted); margin-top:4px; }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; }
+  .btn { cursor:pointer; border:1px solid var(--border); background:#1e293b; color:#fff; padding:8px 14px; border-radius:8px; font-size:13px; font-weight:600; transition:0.15s; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+  .btn:hover { background:#334155; }
+  .btn.primary { background:#2563eb; border-color:#2563eb; }
+  .btn.primary:hover { background:#1d4ed8; }
+  .btn.green { background:#059669; border-color:#059669; }
+  .btn.green:hover { background:#047857; }
+  .btn.amber { background:#d97706; border-color:#d97706; }
+  .btn:disabled { opacity:0.5; cursor:not-allowed; }
+  main { max-width:1100px; margin:0 auto; padding:20px 24px 60px; }
+  .tabs { display:flex; gap:10px; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:12px; }
+  .tab { cursor:pointer; padding:9px 18px; border-radius:8px; background:transparent; color:var(--muted); border:1px solid transparent; font-weight:600; font-size:14px; }
+  .tab.active { background:var(--card); color:#fff; border-color:var(--blue); }
+  .view { display:none; }
+  .view.active { display:block; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+  .badge { display:inline-block; padding:3px 9px; border-radius:6px; font-size:12px; font-weight:700; color:#fff; margin-right:6px; }
+  .b-high { background:var(--green); }
+  .b-mid { background:var(--amber); }
+  .b-low { background:#475569; }
+  .b-sub { background:#1e3a5f; color:var(--blue); }
+  .b-warn { background:var(--red); }
+  .title { font-size:16px; font-weight:700; margin:6px 0 8px; }
+  .title a { color:#fff; text-decoration:none; }
+  .title a:hover { color:var(--blue); text-decoration:underline; }
+  .zh { color:#cbd5e1; font-size:14px; line-height:1.5; margin-bottom:10px; background:#0f172a; padding:10px 12px; border-radius:8px; border-left:3px solid var(--blue); }
+  .antibot { background:#450a0a; border:1px solid #ef4444; color:#fecaca; padding:8px 12px; border-radius:8px; font-size:13px; margin-bottom:10px; }
+  textarea, input[type="text"] { width:100%; background:#0f172a; color:#e2e8f0; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:inherit; font-size:13px; margin:6px 0 10px; }
+  label { font-size:13px; color:var(--muted); font-weight:600; display:block; margin-top:8px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:780px) { .grid2 { grid-template-columns:1fr; } }
+  .status-bar { background:#0f172a; border:1px solid var(--border); padding:10px 14px; border-radius:8px; font-size:13px; color:var(--muted); margin-bottom:16px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  pre { background:#0b1120; padding:10px; border-radius:8px; overflow:auto; font-size:12px; color:#a7f3d0; max-height:180px; }
+  .toast { position:fixed; bottom:20px; right:20px; background:#059669; color:#fff; padding:12px 18px; border-radius:10px; font-weight:600; box-shadow:0 10px 25px rgba(0,0,0,0.4); display:none; z-index:99; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>海外接单 95% 自动控制台</h1>
+    <div class="sub">DeepSeek AI 全帖分析 + 收件箱监控 + Chrome 一键预填 + 自动写代码打包交付（你只审核 10 秒点发送 + 收钱）</div>
+  </div>
+  <div class="toolbar">
+    <button class="btn primary" id="btnPatrol" onclick="triggerPatrol()">🎯 立即深度巡检新单</button>
+    <button class="btn amber" id="btnInbox" onclick="triggerInbox()">💬 立即查买家回复</button>
+    <button class="btn" onclick="refreshState()">刷新状态</button>
+  </div>
+</header>
+
+<main>
+  <div class="status-bar" id="statusBar">正在加载系统状态...</div>
+
+  <div class="card" style="padding:12px 16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; border-color:#059669;">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1;">
+      <span class="badge b-high" style="margin:0;">💳 PayPal 收款配置</span>
+      <input type="text" id="paypalEmail" placeholder="输入你的 PayPal 收款邮箱（如 xxx@gmail.com）" style="width:270px; margin:0; padding:7px 10px;" />
+      <input type="text" id="paypalMeLink" placeholder="可选：PayPal.me 链接（如 paypal.me/yourname）" style="width:270px; margin:0; padding:7px 10px;" />
+      <button class="btn green" onclick="savePayout()">保存收款方式</button>
+    </div>
+    <span class="sub" id="payoutStatus">AI 回复和交付话术将自动附带此收款方式</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('jobs', this)">🎯 抢单雷达 (<span id="cntJobs">0</span>)</button>
+    <button class="tab" onclick="switchTab('inbox', this)">💬 买家回复监控 (<span id="cntInbox">0</span>)</button>
+    <button class="tab" onclick="switchTab('deliver', this)">🚀 AI 自动交付工厂 (<span id="cntDeliver">0</span>)</button>
+  </div>
+
+  <!-- TAB 1: JOBS -->
+  <section id="view-jobs" class="view active"></section>
+
+  <!-- TAB 2: INBOX -->
+  <section id="view-inbox" class="view"></section>
+
+  <!-- TAB 3: AUTO-DELIVERY FACTORY -->
+  <section id="view-deliver" class="view">
+    <div class="card">
+      <h2 style="margin:0 0 6px; font-size:18px;">上传买家样本 → DeepSeek 自动写代码 + 跑测自愈 + 打包 ZIP</h2>
+      <div class="sub">收到买家的 CSV / Excel / PDF 样本后直接丢进来，系统在隔离目录跑通并生成 <code>delivery_bundle.zip</code> 和英文交付话术。</div>
+
+      <label>任务名称</label>
+      <input type="text" id="delivTitle" placeholder="例如：Clean 3 supplier CSVs into Master Excel" />
+
+      <label>买家需求描述（可直接粘贴买家原话，英文/中文均可）</label>
+      <textarea id="delivSpec" rows="5" placeholder="粘贴买家的需求描述，例如：Clean these 3 messy supplier CSV files, remove duplicate orders, standardize all dates to YYYY-MM-DD, format amounts as USD currency, and export a styled multi-sheet Excel report with Summary + Clean Data + Issues Log."></textarea>
+
+      <label>买家样本文件（可多选 .csv / .xlsx / .pdf / .txt）</label>
+      <input type="file" id="delivFiles" multiple style="margin:8px 0 14px;" />
+
+      <div class="toolbar">
+        <button class="btn green" id="btnDeliver" onclick="runDelivery(false)">🚀 AI 自动写代码并打包交付</button>
+        <button class="btn" id="btnDeliverSample" onclick="runDelivery(true)">🧪 用内置脏 CSV 样本试跑一次全自动交付</button>
+      </div>
+    </div>
+
+    <div id="deliveryHistory"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let STATE = null;
+
+function showToast(msg, isErr = false) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.background = isErr ? "#dc2626" : "#059669";
+  t.style.display = "block";
+  setTimeout(() => { t.style.display = "none"; }, 3500);
+}
+
+function esc(s) {
+  return String(s || "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  document.getElementById("view-" + name).classList.add("active");
+  btn.classList.add("active");
+}
+
+async function copyText(text) {
+  await navigator.clipboard.writeText(text);
+  showToast("已复制到剪贴板！");
+}
+
+async function prefillChrome(url, draftText) {
+  try {
+    await navigator.clipboard.writeText(draftText || "");
+  } catch {}
+  showToast("正在你的 Chrome 中打开并预填草稿...");
+  const r = await fetch("/api/prefill", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, draftText }),
+  });
+  const data = await r.json();
+  if (data.error) return showToast(data.error, true);
+  showToast(data.prefilled ? "已在 Chrome 预填好草稿，请扫一眼点发送！" : "已打开页面并复制草稿到剪贴板，按 Ctrl+V 即可粘贴！");
+}
+
+function sendToDelivery(title, spec) {
+  document.getElementById("delivTitle").value = title || "";
+  document.getElementById("delivSpec").value = spec || "";
+  document.querySelectorAll(".tab")[2].click();
+  showToast("已填入交付工厂，选好样本文件即可一键生成交付包！");
+}
+
+async function openFolder(folderPath) {
+  await fetch("/api/open-folder", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ folderPath }),
+  });
+}
+
+function renderJobs(jobs) {
+  document.getElementById("cntJobs").textContent = jobs.length;
+  const el = document.getElementById("view-jobs");
+  if (!jobs.length) {
+    el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:40px;">暂无已分析的买家单，点击右上角 <b>“立即深度巡检新单”</b> 开始扫描。</div>`;
+    return;
+  }
+  el.innerHTML = jobs.map((j, idx) => {
+    const ai = j.ai || {};
+    const score = ai.fit_score ?? 0;
+    const cls = score >= 65 ? "b-high" : score >= 40 ? "b-mid" : "b-low";
+    const antibot = ai.antibot_keyword ? `<div class="antibot">⚠️ 检测到防机器人暗号：<b>${esc(ai.antibot_keyword)}</b>（已自动融入下方私信草稿）</div>` : "";
+    return `
+      <div class="card">
+        <div class="row">
+          <div>
+            <span class="badge ${cls}">AI匹配 ${score}分</span>
+            <span class="badge b-sub">${esc(j.subreddit)}</span>
+            <span class="badge b-sub">${esc(ai.category || "other")}</span>
+            <span class="badge b-mid">${esc(ai.budget || "未标预算")}</span>
+            ${ai.is_standard_gig ? '<span class="badge b-high">标准化小单</span>' : ''}
+          </div>
+          <span class="sub">作者: u/${esc(j.author || "unknown")}</span>
+        </div>
+        <div class="title"><a href="${esc(j.url)}" target="_blank">${esc(j.title)}</a></div>
+        <div class="zh"><b>DeepSeek 分析：</b>${esc(ai.zh_summary || "无摘要")}</div>
+        ${antibot}
+        <div class="grid2">
+          <div>
+            <label>先发公开评论（防封必做）</label>
+            <textarea id="jc-${idx}" rows="2">${esc(ai.comment_draft || "")}</textarea>
+            <div class="toolbar">
+              <button class="btn primary" onclick="prefillChrome(${JSON.stringify(j.url)}, document.getElementById('jc-${idx}').value)">在 Chrome 打开并预填评论</button>
+              <button class="btn" onclick="copyText(document.getElementById('jc-${idx}').value)">复制评论</button>
+            </div>
+          </div>
+          <div>
+            <label>定制英文私信（已融合暗号 + 免费10行小样钩子）</label>
+            <textarea id="jd-${idx}" rows="4">${esc(ai.dm_draft || "")}</textarea>
+            <div class="toolbar">
+              <button class="btn green" onclick="copyText(document.getElementById('jd-${idx}').value)">复制定制私信</button>
+              <button class="btn" onclick="sendToDelivery(${JSON.stringify(j.title)}, ${JSON.stringify(j.body || j.title)})">转入交付工厂</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderInbox(items) {
+  const leads = items.filter(m => m.ai?.stage !== "SYSTEM_OR_SPAM");
+  document.getElementById("cntInbox").textContent = leads.length;
+  const el = document.getElementById("view-inbox");
+  if (!items.length) {
+    el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:40px;">收件箱目前空空如也（后台每 5 分钟自动检查 Reddit + Fiverr，一旦有买家回复会自动弹窗提醒）。</div>`;
+    return;
+  }
+  el.innerHTML = items.map((m, idx) => {
+    const ai = m.ai || {};
+    const badgeCls = ai.stage === "ORDER_CONFIRMED" || ai.stage === "PAYMENT_ASK" ? "b-high" : ai.stage === "SAMPLE_SENT" ? "b-mid" : "b-low";
+    return `
+      <div class="card">
+        <div class="row">
+          <div>
+            <span class="badge b-sub">${esc(m.platform)}</span>
+            <span class="badge ${badgeCls}">${esc(ai.stage || "UNKNOWN")}</span>
+            ${m.isUnread ? '<span class="badge b-warn">未读</span>' : ''}
+            <b>${esc(m.from)}</b> — ${esc(m.subject)}
+          </div>
+        </div>
+        <div class="zh"><b>DeepSeek 识别：</b>${esc(ai.zh_summary || "")}</div>
+        <pre>${esc((m.body || "").slice(0, 800))}</pre>
+        <label>AI 生成英文回复草稿（检查 10 秒即可发送）</label>
+        <textarea id="ir-${idx}" rows="3">${esc(ai.reply_draft || "")}</textarea>
+        <div class="toolbar">
+          <button class="btn primary" onclick="prefillChrome(${JSON.stringify(m.url)}, document.getElementById('ir-${idx}').value)">在 Chrome 打开并预填回复</button>
+          <button class="btn green" onclick="copyText(document.getElementById('ir-${idx}').value)">复制回复</button>
+          <button class="btn amber" onclick="sendToDelivery(${JSON.stringify(m.from + ' - ' + m.subject)}, ${JSON.stringify(ai.delivery_spec || m.body)})">🚀 一键转入自动交付</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderDeliveries(list) {
+  document.getElementById("cntDeliver").textContent = list.length;
+  const el = document.getElementById("deliveryHistory");
+  if (!list.length) {
+    el.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);">还没有交付记录。可以点上方 <b>“用内置脏 CSV 样本试跑一次”</b> 体验全自动写代码+自愈+打包 ZIP！</div>`;
+    return;
+  }
+  el.innerHTML = list.map((d, idx) => `
+    <div class="card">
+      <div class="row">
+        <div>
+          <span class="badge ${d.success ? 'b-high' : 'b-warn'}">${d.success ? '已验证通过 & 打包 ZIP' : '执行失败'}</span>
+          <span class="badge b-sub">${esc(d.jobId)}</span>
+          <span class="badge b-sub">尝试 ${d.attempts} 次</span>
+          <b>${esc(d.title)}</b>
+        </div>
+        <span class="sub">${esc(new Date(d.createdAt).toLocaleString("zh-CN"))}</span>
+      </div>
+      <div class="zh"><b>10 秒人工验收清单：</b><br/>${esc(d.zhReviewNotes).replaceAll("\\n", "<br/>")}</div>
+      <div class="sub" style="margin-bottom:8px;">生成成品：<b>${esc((d.outputFiles || []).join(", ") || "无")}</b> ｜ ZIP 包：<code>${esc(d.zipPath || "未生成")}</code></div>
+      <pre>${esc(d.stdout || d.stderr || "")}</pre>
+      <label>可直接发给买家的英文交付话术</label>
+      <textarea id="dm-${idx}" rows="4">${esc(d.deliveryMessage || "")}</textarea>
+      <div class="toolbar">
+        <button class="btn primary" onclick="openFolder(${JSON.stringify(d.jobDir)})">📂 打开交付文件夹验收</button>
+        <button class="btn green" onclick="copyText(document.getElementById('dm-${idx}').value)">复制英文交付话术</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+async function savePayout() {
+  const paypalEmail = document.getElementById("paypalEmail").value.trim();
+  const paypalMeLink = document.getElementById("paypalMeLink").value.trim();
+  const r = await fetch("/api/payout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ paypalEmail, paypalMeLink }),
+  });
+  const d = await r.json();
+  if (d.error) return showToast(d.error, true);
+  showToast("PayPal 收款方式已保存到本机 .env！后续 AI 回复与交付话术会自动带上。");
+  await refreshState();
+}
+
+async function refreshState() {
+  const r = await fetch("/api/state");
+  STATE = await r.json();
+  document.getElementById("statusBar").innerHTML = `
+    <div>自动巡检间隔：<b>每 ${STATE.patrolIntervalMin} 分钟</b>（上次：${STATE.lastPatrolAt ? new Date(STATE.lastPatrolAt).toLocaleTimeString("zh-CN") : "未运行"}）</div>
+    <div>自动查收件箱：<b>每 ${STATE.inboxIntervalMin} 分钟</b>（上次：${STATE.lastInboxAt ? new Date(STATE.lastInboxAt).toLocaleTimeString("zh-CN") : "未运行"} ｜ Reddit Chat 未读：<b>${STATE.redditChatUnread || 0}</b>）</div>
+  `;
+  const emailEl = document.getElementById("paypalEmail");
+  const meEl = document.getElementById("paypalMeLink");
+  if (STATE.payout) {
+    if (document.activeElement !== emailEl) emailEl.value = STATE.payout.paypalEmail || "";
+    if (document.activeElement !== meEl) meEl.value = STATE.payout.paypalMeLink || "";
+    document.getElementById("payoutStatus").textContent = STATE.payout.paypalEmail
+      ? `✅ 已生效：${STATE.payout.paypalEmail}`
+      : "⚠️ 尚未填写 PayPal 邮箱（填入保存后 AI 自动附带）";
+  }
+  renderJobs(STATE.jobs || []);
+  renderInbox(STATE.inbox || []);
+  renderDeliveries(STATE.deliveries || []);
+}
+
+async function triggerPatrol() {
+  const b = document.getElementById("btnPatrol");
+  b.disabled = true; b.textContent = "巡检中（约 30-50 秒）...";
+  try {
+    const r = await fetch("/api/patrol", { method: "POST" });
+    const d = await r.json();
+    if (d.error) showToast(d.error, true);
+    else showToast(`巡检完成！新分析 ${d.newAnalyzed || 0} 条，高匹配 ${d.highAlerts || 0} 条`);
+    await refreshState();
+  } finally {
+    b.disabled = false; b.textContent = "🎯 立即深度巡检新单";
+  }
+}
+
+async function triggerInbox() {
+  const b = document.getElementById("btnInbox");
+  b.disabled = true; b.textContent = "正在查收件箱...";
+  try {
+    const r = await fetch("/api/inbox", { method: "POST" });
+    const d = await r.json();
+    if (d.error) showToast(d.error, true);
+    else showToast(`收件箱同步完成！新分析 ${d.newAnalyzed || 0} 条，买家线索 ${d.buyerLeads || 0} 条`);
+    await refreshState();
+  } finally {
+    b.disabled = false; b.textContent = "💬 立即查买家回复";
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function runDelivery(useSample) {
+  const btn = document.getElementById(useSample ? "btnDeliverSample" : "btnDeliver");
+  const title = document.getElementById("delivTitle").value.trim() || (useSample ? "Demo Messy Supplier CSV Cleanup" : "Client Automation Task");
+  let taskSpec = document.getElementById("delivSpec").value.trim();
+  if (useSample && !taskSpec) {
+    taskSpec = "Clean and merge all 3 messy supplier CSV files into one polished Excel master report: deduplicate Order_ID, standardize all date formats to YYYY-MM-DD, clean currency symbols to numeric USD with $#,##0.00 formatting, trim customer names, flag missing emails in an Audit_Log tab, and include a Summary tab with totals by Status.";
+  }
+  if (!taskSpec) return showToast("请先填写买家需求描述！", true);
+
+  btn.disabled = true;
+  const oldLabel = btn.textContent;
+  btn.textContent = "DeepSeek 写代码 + 自动运行验证中（约 15-30 秒）...";
+
+  try {
+    const files = [];
+    if (!useSample) {
+      const input = document.getElementById("delivFiles");
+      for (const f of input.files) {
+        files.push({ name: f.name, base64: await fileToBase64(f) });
+      }
+    }
+    const r = await fetch("/api/deliver", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, taskSpec, useSample, files }),
+    });
+    const d = await r.json();
+    if (d.error) showToast(d.error, true);
+    else showToast(d.record.success ? "🎉 交付包已自动生成并验证通过！" : "脚本运行失败，请查看错误日志", !d.record.success);
+    await refreshState();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+refreshState();
+setInterval(refreshState, 30000);
+</script>
+</body>
+</html>

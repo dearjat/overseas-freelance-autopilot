@@ -1,0 +1,21 @@
+# Secrets & local config (NEVER commit)
+.env
+**/.env
+
+# Local runtime state, deliveries & scraped caches
+autopilot/data/
+autopilot/deliveries/
+chrome-job-patrol/seen_jobs.json
+chrome-job-patrol/patrol-report.html
+
+# Python environments & generated sample files
+**/.venv/
+**/__pycache__/
+*.pyc
+portfolio-demos/sample_inputs/
+portfolio-demos/outputs/
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db
